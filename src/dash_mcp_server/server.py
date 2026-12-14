@@ -113,6 +113,23 @@ async def get_dash_api_port(ctx: Context) -> Optional[int]:
         return None
 
 
+def validate_load_url(load_url: str, dash_port: int) -> Optional[httpx.URL]:
+    """Return load_url parsed by httpx if it targets the local Dash API, else None.
+
+    Parsing with httpx.URL (the same parser used for the request) avoids any mismatch
+    between what is checked and what is fetched. A plain prefix check is not enough:
+    http://127.0.0.1@example.com and http://127.0.0.1.example.com both start with
+    "http://127.0.0.1" but point to other hosts.
+    """
+    try:
+        url = httpx.URL(load_url)
+    except httpx.InvalidURL:
+        return None
+    if url.scheme != "http" or url.userinfo or url.host != "127.0.0.1" or url.port != dash_port:
+        return None
+    return url
+
+
 def check_dash_running() -> bool:
     """Check if Dash app is running by looking for the process."""
     try:
@@ -570,21 +587,31 @@ async def load_documentation_page(ctx: Context, load_url: str) -> DocumentationP
     Returns:
         The documentation page content as plain text with markdown-style links
     """
-    if not load_url.startswith("http://127.0.0.1"):
+    port = await get_dash_api_port(ctx)
+    if port is None:
+        await ctx.error("The Dash API Server is not running.")
+        return DocumentationPage(
+            content="",
+            load_url=load_url,
+            error="The Dash API Server is not running. Call search_documentation again to get a fresh load_url.",
+        )
+
+    url = validate_load_url(load_url, port)
+    if url is None:
         await ctx.error(
-            "Invalid URL: load_url must point to the local Dash API (http://127.0.0.1)"
+            f"Invalid URL: load_url must point to the local Dash API (http://127.0.0.1:{port})"
         )
         return DocumentationPage(
             content="",
             load_url=load_url,
-            error="Invalid URL: load_url must point to the local Dash API (http://127.0.0.1). Only URLs returned by search_documentation are supported.",
+            error=f"Invalid URL: load_url must point to the local Dash API (http://127.0.0.1:{port}). Only URLs returned by search_documentation are supported.",
         )
 
     try:
         await ctx.debug(f"Loading documentation page: {load_url}")
 
         with httpx.Client(timeout=30.0) as client:
-            response = client.get(load_url)
+            response = client.get(url)
             response.raise_for_status()
 
         anchor_id = parse_fragment(load_url)

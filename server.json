@@ -6,12 +6,12 @@
     "url": "https://github.com/Kapeli/dash-mcp-server",
     "source": "github"
   },
-  "version": "1.1.1",
+  "version": "1.1.3",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "dash-mcp-server",
-      "version": "1.1.1",
+      "version": "1.1.3",
       "transport": {
         "type": "stdio"
       }
